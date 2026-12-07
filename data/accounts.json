@@ -1,0 +1,60 @@
+{
+  "accounts": {
+    "76561199264628254": {
+      "steamId": "76561199264628254",
+      "playerName": "Rudolf",
+      "createdAt": "2026-11-22T18:34:02.671Z",
+      "lastLoginAt": "2026-12-07T13:20:39.028Z",
+      "updatedAt": "2026-12-07T13:23:10.393Z"
+    }
+  },
+  "rewards": [
+    {
+      "id": "275b660e9a4748ba57e7cfec",
+      "steamId": "76561199264628254",
+      "className": "WoodAxe",
+      "status": "delivered",
+      "createdAt": "2026-12-07T12:39:49.055Z",
+      "deliveredAt": "2026-12-07T12:39:53.375Z"
+    },
+    {
+      "id": "1b060bdfacbccf7b6c6b892f",
+      "steamId": "76561199264628254",
+      "className": "WoodAxe",
+      "status": "delivered",
+      "createdAt": "2026-12-07T13:23:17.936Z",
+      "deliveredAt": "2026-12-07T13:29:09.141Z"
+    }
+  ],
+  "vehicleOrders": [
+    {
+      "id": "61a6c84c8b5b23da75b84cd5",
+      "steamId": "76561199264628254",
+      "vehicleId": "gunter",
+      "className": "Hatchback_02",
+      "status": "spawned",
+      "createdAt": "2026-12-07T13:21:41.825Z",
+      "spawnRequestedAt": "2026-12-07T13:22:10.168Z",
+      "spawnedAt": "2026-12-07T13:29:09.131Z"
+    },
+    {
+      "id": "d96b053d094edd3f5c100e21",
+      "steamId": "76561199264628254",
+      "vehicleId": "hammer",
+      "className": "Offroad_02",
+      "status": "spawned",
+      "createdAt": "2026-12-07T13:29:36.164Z",
+      "spawnRequestedAt": "2026-12-07T13:29:42.248Z",
+      "spawnedAt": "2026-12-07T13:29:44.045Z"
+    }
+  ],
+  "setSubscriptions": [
+    {
+      "steamId": "76561199264628254",
+      "setId": "rudik",
+      "expiresAt": "2027-01-06T13:21:00.003Z",
+      "createdAt": "2026-12-07T13:21:00.003Z",
+      "updatedAt": "2026-12-07T13:21:00.003Z"
+    }
+  ]
+}
