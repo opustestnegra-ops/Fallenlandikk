@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#100e0d">
+  <meta name="description" content="Донат-маркет Fallenland DayZ — ігрові сети, транспорт та поповнення балансу в гривнях.">
+  <title>Fallenland — донат-маркет DayZ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-grain" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Fallenland — на головну"><img src="assets/fallenland-logo.png" alt="Fallenland DayZ Server"></a>
+    <nav class="nav-links" aria-label="Головна навігація"><a href="#catalog">Магазин</a><a href="#how-it-works">Як це працює</a><a href="#server">Сервер</a></nav>
+    <div class="header-actions">
+      <div class="account-controls">
+        <a class="steam-login" id="steam-login" href="/auth/steam" title="Перший вхід створить акаунт Fallenland"><span class="steam-logo" aria-hidden="true">S</span><span>Увійти / створити через Steam</span><span class="steam-arrow">↗</span></a>
+        <button class="steam-account" id="steam-account-button" type="button" hidden><span class="account-avatar">F</span><span class="account-button-copy"><small>FALLENLAND ID</small><strong id="account-header-name">Steam акаунт</strong></span><span class="account-chevron">⌄</span></button>
+        <section class="account-popover" id="account-popover" hidden aria-label="Профіль Fallenland"><div class="account-popover-head"><span class="account-avatar large">F</span><span><small>ПРИВ’ЯЗАНИЙ STEAM</small><strong id="account-steam-id"></strong></span></div><label for="linked-player-name">Ігровий нік у DayZ<input id="linked-player-name" maxlength="32" placeholder="Наприклад, Survivor_01" autocomplete="off"></label><button class="save-player-name" id="save-player-name" type="button">Зберегти нік</button><div class="account-sets" id="account-sets" hidden><small class="vehicle-section-title">АКТИВНІ СЕТИ</small><div id="set-subscriptions"></div><small class="vehicle-help">Активний сет замінює стартовий комплект при кожному новому спавні.</small></div><div class="account-vehicles" id="account-vehicles" hidden><small class="vehicle-section-title">ТВІЙ ТРАНСПОРТ</small><div id="vehicle-orders"></div><small class="vehicle-help">Натисни «Заспавнити», а потім зайди на сервер. Авто з’явиться поруч із персонажем.</small></div><button class="test-delivery-button" id="queue-test-delivery" type="button" hidden>Тестово видати WoodAxe <span>↗</span></button><button class="steam-logout" id="steam-logout" type="button">Вийти з акаунта</button></section>
+      </div>
+      <button class="wallet" id="open-topup" type="button"><span class="wallet-icon">₴</span><span class="wallet-copy"><small>Мій баланс</small><strong id="balance-label">0 ₴</strong></span><span class="wallet-plus">+</span></button>
+      <button class="cart-button" id="open-cart" type="button" aria-label="Відкрити кошик">Кошик <span class="cart-count" id="cart-count">0</span></button>
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Відкрити меню">☰</button>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="hero" id="server">
+      <div class="hero-image" aria-hidden="true"></div>
+      <div class="hero-content">
+        <div class="eyebrow"><span class="live-dot"></span> ОФІЦІЙНИЙ МАГАЗИН СЕРВЕРА</div>
+        <h1>ВИЖИВИ.<br><em>ЗАЛИШ СЛІД.</em></h1>
+        <p>Твоя історія у світі Fallenland починається тут. Обирай спорядження, транспорт і повертайся в зону підготовленим.</p>
+        <div class="hero-buttons"><a class="button button-red" href="#catalog">Переглянути товари <span>↘</span></a><button class="button button-ghost" id="copy-ip" type="button"><span class="connect-dot"></span> 135.125.208.208:2302 <span class="copy-mark">▢</span></button></div>
+        <div class="hero-note"><span>01</span> Твій баланс і покупки в одному місці</div>
+      </div>
+      <div class="hero-stamp"><span>НЕБЕЗПЕЧНА<br>ЗОНА</span><b>F</b><small>УВІЙТИ В ГРУ</small></div>
+      <div class="hero-bottom"><span>FALLENLAND · DAYZ SERVER</span><span>ЗОНА 01 — ПРИП’ЯТЬ</span></div>
+    </section>
+
+    <section class="ticker" aria-label="Переваги магазину"><div class="ticker-track"><span>СПОРЯДЖЕННЯ ДЛЯ ВИЖИВАННЯ</span><i>✳</i><span>БАЛАНС У ГРИВНЯХ</span><i>✳</i><span>FALLENLAND DAYZ</span><i>✳</i><span>СПОРЯДЖЕННЯ ДЛЯ ВИЖИВАННЯ</span><i>✳</i><span>БАЛАНС У ГРИВНЯХ</span></div></section>
+
+    <section class="catalog section-wrap" id="catalog">
+      <div class="section-heading shop-heading"><div><div class="eyebrow"><span class="live-dot"></span> ОФІЦІЙНИЙ МАГАЗИН СЕРВЕРА</div><h2>ТОВАРИ <em>FALLENLAND</em></h2></div><p>Спорядження, транспорт<br>і потрібні дрібниці для рейду.</p></div>
+      <div class="shop-layout">
+        <aside class="shop-sidebar" aria-label="Фільтри каталогу">
+          <div class="sidebar-title">КАТЕГОРІЇ <span>＋</span></div>
+          <div class="category-list" role="tablist" aria-label="Категорії товарів">
+            <button class="category-button active" data-category="all" type="button"><span class="category-symbol">▦</span> Усі товари <span class="category-count">20</span></button>
+            <button class="category-button" data-category="sets" type="button"><span class="category-symbol">◈</span> Сети <span class="category-count">12</span></button>
+            <button class="category-button" data-category="vehicles" type="button"><span class="category-symbol">▰</span> Авто <span class="category-count">7</span></button>
+            <button class="category-button" data-category="tools" type="button"><span class="category-symbol">⚒</span> Інструменти <span class="category-count">0</span></button>
+            <button class="category-button" data-category="extras" type="button"><span class="category-symbol">⚙</span> Запчастини й інше <span class="category-count">1</span></button>
+          </div>
+          <div class="sidebar-divider"></div>
+          <div class="sidebar-title">СЕРВЕР</div>
+          <label class="server-select"><span class="server-online"></span><select aria-label="Сервер"><option>Fallenland DayZ</option></select><span>⌄</span></label>
+          <div class="sidebar-callout"><span class="callout-mark">F</span><strong>ВИЖИВАЙ<br>У СВОЄМУ СТИЛІ</strong><small>Баланс магазину — у гривнях</small><button id="sidebar-topup" type="button">ПОПОВНИТИ БАЛАНС <span>↗</span></button></div>
+        </aside>
+        <div class="shop-results">
+          <div class="catalog-controls shop-toolbar"><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Пошук товарів…" aria-label="Знайти товар"></label><div class="result-count" id="result-count">Показано 20 товарів</div><label class="sort-select"><span>Сортування:</span><select id="sort"><option value="featured">Рекомендовані</option><option value="price-asc">Ціна: від дешевих</option><option value="price-desc">Ціна: від дорогих</option><option value="name">За назвою</option></select></label></div>
+          <div class="product-grid" id="product-grid"></div>
+          <div class="empty-category" id="empty-category" hidden><span>⚒</span><strong>Тут поки тихо</strong><p>Нові товари цієї категорії з’являться незабаром.</p></div>
+        </div>
+      </div>
+      <div class="catalog-foot"><span><b>ВАЛЮТА</b> UAH · ГРИВНЯ</span><span>FALLENLAND DAYZ · СКЛАД ПОПОВНЮЄТЬСЯ <span class="red-text">✳</span></span></div>
+    </section>
+
+    <section class="custom-banner section-wrap" id="how-it-works">
+      <div class="custom-art"><span class="crosshair">＋</span><span class="custom-number">00 / 01</span><div class="custom-silhouette">F</div></div>
+      <div class="custom-copy"><div class="eyebrow"><span class="eyebrow-line"></span> ЗРОБИ СВІЙ ВИБІР</div><h2>НЕ ЗНАЙШОВ<br>СВІЙ <em>КОМПЛЕКТ?</em></h2><p>Створимо сет за твоїми вподобаннями. Без вогнепальної зброї, великих рюкзаків і бронежилетів. Твій індивідуальний комплект — тільки для тебе.</p><div class="custom-price"><strong>2 000 ₴</strong><span>перші 30 днів<br>далі 300 ₴ / 30 днів</span></div><a class="button button-light" id="request-custom" href="#catalog">Замовити індивідуальний сет <span>↗</span></a><small>Після покупки обговоріть деталі з командою в Discord сервера.</small></div>
+    </section>
+
+    <section class="steps section-wrap"><div class="section-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> ПРОСТО І ЗРОЗУМІЛО</div><h2>ЯК ЦЕ <em>ПРАЦЮЄ</em></h2></div><p>Підготуйся до наступного<br>виходу в зону.</p></div><div class="steps-grid"><article><span>01</span><h3>ОБЕРИ ТОВАР</h3><p>Додай до кошика потрібний сет або транспорт.</p></article><article><span>02</span><h3>ПОПОВНИ БАЛАНС</h3><p>Поклади гривні на рахунок зручним способом.</p></article><article><span>03</span><h3>ПОВЕРТАЙСЯ В ГРУ</h3><p>Покупки будуть прив’язані до твого ігрового акаунта.</p></article></div></section>
+  </main>
+
+  <footer class="footer"><a href="#home"><img src="assets/fallenland-logo.png" alt="Fallenland"></a><span>ТУТ ЗАКІНЧУЮТЬСЯ СТАРІ ПРАВИЛА</span><a href="#server">135.125.208.208:2302 <span class="red-text">↗</span></a><small>© 2026 FALLENLAND DAYZ SERVER</small></footer>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="cart-drawer" aria-label="Кошик" aria-hidden="true"><div class="drawer-head"><div><span class="eyebrow">ПІДГОТОВКА</span><h2>ТВОЇ <em>ЗНАХІДКИ</em></h2></div><button class="icon-button close-drawer" aria-label="Закрити кошик">×</button></div><div class="player-field"><label for="player-name">Ігровий нікнейм</label><input id="player-name" placeholder="Введи нік у DayZ" autocomplete="off"><small>Покупка буде прив’язана до цього імені.</small></div><div class="cart-items" id="cart-items"></div><div class="drawer-bottom"><div class="total-row"><span>Разом</span><strong id="cart-total">0 ₴</strong></div><div class="balance-hint" id="balance-hint">Баланс: 0 ₴</div><button class="button button-red checkout" id="checkout" type="button">Оформити замовлення <span>→</span></button><small class="demo-note">Онлайн-оплата та автоматична видача промокодів будуть підключені окремо.</small></div></aside>
+  <section class="modal" id="topup-modal" role="dialog" aria-modal="true" aria-labelledby="topup-title" aria-hidden="true"><button class="icon-button modal-close" aria-label="Закрити">×</button><div class="eyebrow"><span class="eyebrow-line"></span> ПІДГОТОВКА ДО ВИХОДУ</div><h2 id="topup-title">ПОПОВНИТИ <em>БАЛАНС</em></h2><p class="modal-intro">Обери суму поповнення. Баланс відображається у гривнях.</p><div class="amount-options"><button data-amount="200">200 ₴</button><button data-amount="500">500 ₴</button><button data-amount="1000">1 000 ₴</button><button data-amount="2000">2 000 ₴</button></div><label class="custom-amount">Інша сума<input id="custom-amount" type="number" min="50" step="50" placeholder="від 50 ₴"></label><button class="button button-red topup-submit" id="topup-submit" type="button">Продовжити <span>→</span></button><small class="demo-note">Демонстраційний режим: платіжний сервіс ще не підключено.</small></section>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js?v=20261207-rudik"></script>
+</body>
+</html>

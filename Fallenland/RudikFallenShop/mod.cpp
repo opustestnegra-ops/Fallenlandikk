@@ -1,0 +1,11 @@
+name = "RudikFallenShop";
+picture = "";
+logo = "";
+logoSmall = "";
+logoOver = "";
+tooltip = "RudikFallenShop";
+tooltipOwned = "RudikFallenShop";
+overview = "Server-side Fallenland DayZ store bridge";
+action = "";
+hideName = 1;
+hidePicture = 1;
