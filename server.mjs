@@ -30,6 +30,7 @@ if (isProduction && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.l
 const baseUrl = publicUrl.origin;
 const sessionSecret = process.env.SESSION_SECRET || randomBytes(32).toString('hex');
 const secureCookie = publicUrl.protocol === 'https:';
+const dayzServerIp = process.env.DAYZ_SERVER_IP || '';
 const steamEndpoint = 'https://steamcommunity.com/openid/login';
 const openIdNamespace = 'http://specs.openid.net/auth/2.0';
 const accountsFile = join(root, 'data', 'accounts.json');
@@ -164,6 +165,16 @@ function hasExpectedOrigin(request) {
 
 function isLoopbackRequest(request) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress);
+}
+
+function isGameServerRequest(request) {
+  if (isLoopbackRequest(request)) return true;
+  if (!dayzServerIp) return false;
+
+  // Render forwards Cloudflare's client IP separately. Do not trust
+  // X-Forwarded-For here because callers can include their own values.
+  const clientIp = request.headers['cf-connecting-ip'];
+  return typeof clientIp === 'string' && clientIp.trim() === dayzServerIp;
 }
 
 function sendText(response, status, value) {
@@ -416,8 +427,8 @@ const server = createServer(async (request, response) => {
 
     const pendingMatch = path.match(/^\/api\/game\/pending\/(\d{17})$/);
     if (request.method === 'GET' && pendingMatch) {
-      if (!isLoopbackRequest(request)) {
-        sendText(response, 403, 'LOCAL_ONLY\n');
+      if (!isGameServerRequest(request)) {
+        sendText(response, 403, 'SERVER_ONLY\n');
         return;
       }
       const steamId = pendingMatch[1];
@@ -430,8 +441,8 @@ const server = createServer(async (request, response) => {
 
     const activeSetsMatch = path.match(/^\/api\/game\/sets\/(\d{17})$/);
     if (request.method === 'GET' && activeSetsMatch) {
-      if (!isLoopbackRequest(request)) {
-        sendText(response, 403, 'LOCAL_ONLY\n');
+      if (!isGameServerRequest(request)) {
+        sendText(response, 403, 'SERVER_ONLY\n');
         return;
       }
       const steamId = activeSetsMatch[1];
@@ -442,8 +453,8 @@ const server = createServer(async (request, response) => {
 
     const claimMatch = path.match(/^\/api\/game\/claim\/([a-f0-9]{24})$/);
     if (request.method === 'POST' && claimMatch) {
-      if (!isLoopbackRequest(request)) {
-        sendText(response, 403, 'LOCAL_ONLY\n');
+      if (!isGameServerRequest(request)) {
+        sendText(response, 403, 'SERVER_ONLY\n');
         return;
       }
       const body = JSON.parse(await readRequestBody(request));
