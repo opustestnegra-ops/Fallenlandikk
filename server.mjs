@@ -1,4 +1,4 @@
-import { inventory, listCategories, createCategory, saveProduct, loadout } from './inventory.mjs';
+import { inventory, listCategories, createCategory, deleteCategory, saveProduct, loadout } from './inventory.mjs';
 import { randomUUID } from 'node:crypto';
 import { isAdmin, profile, playerDetails, recordBalance, purchase, StoreError } from './store.mjs';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -415,6 +415,16 @@ const server = createServer(async (request, response) => {
           return {category,categories:listCategories(db),revision:db.catalogVersion};
         });
         return sendJson(response,201,result);
+      }
+      if(path==='/api/admin/categories/delete'){
+        if(request.method!=='POST')return sendText(response,405,'Forbidden');
+        const body=await storeBody(request);
+        const result=await updateAccounts(db=>{
+          if(!sessionUser(request)?.isAdmin)throw new StoreError(403,'Доступ відкликано.');
+          const category=deleteCategory(db,body);
+          return {category,categories:listCategories(db),revision:db.catalogVersion};
+        });
+        return sendJson(response,200,result);
       }
       if(path==='/api/admin/catalog'){
         let id;

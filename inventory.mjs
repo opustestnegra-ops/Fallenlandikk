@@ -43,6 +43,18 @@ export function createCategory(db,b){
   db.catalogVersion=(db.catalogVersion||0)+1;
   return category;
 }
+export function deleteCategory(db,b){
+  if(b.revision!==(db.catalogVersion||0))throw new StoreError(409,'Каталог змінився. Закрий і знову відкрий редактор.');
+  check(typeof b.id==='string' && b.id.length>0,'Обери категорію.');
+  if(Object.hasOwn(builtInCategoryNames,b.id))throw new StoreError(409,'Системні категорії видаляти не можна.');
+  const i=(db.customCategories||[]).findIndex(c=>c.id===b.id);
+  if(i<0)throw new StoreError(404,'Категорію не знайдено.');
+  const count=inventory(db).filter(p=>p.category===b.id).length;
+  if(count)throw new StoreError(409,'Категорія містить товарів: '+count+'. Спочатку перенеси всі товари, включно з прихованими, до іншої категорії.');
+  const [category]=db.customCategories.splice(i,1);
+  db.catalogVersion=(db.catalogVersion||0)+1;
+  return category;
+}
 export function saveProduct(db,b,admin){
   if(b.revision!==(db.catalogVersion||0))throw new StoreError(409,'Каталог змінився. Онови сторінку перед редагуванням.');
   const old=inventory(db).find(p=>p.id===b.id);

@@ -50,3 +50,22 @@
 #editor .ed-footer button{padding:10px}
 .ed-fields{grid-template-columns:1fr 1fr}
 }
+
+#ed-category-delete-form:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:10px 16px;border-bottom:1px solid #55403a;background:#211a18}
+#editor #ed-category-delete-form label{flex:1 1 190px}
+#editor #ed-category-delete-form .button{min-height:36px;padding:8px 14px}
+#editor #ed-category-delete-info{flex:1 0 100%;margin:1px 0;color:#ffcec4}
+#editor button:disabled{opacity:.42;cursor:not-allowed}
+#ed-selection{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#editor #ed-selection button{font-size:11px;padding:6px 8px;white-space:nowrap;flex:1 1 auto}
+#editor #ed-selected-count{width:100%;margin:0;color:#ffcec4;font-size:11px;line-height:1.35}
+#ed-list .ed-product-row{display:flex;align-items:center;gap:5px}
+#editor #ed-list .ed-product-row input{width:18px;height:18px;flex:0 0 18px;margin:6px}
+#editor #ed-list .ed-product-row button{min-width:0;flex:1}
+@media(max-width:720px){
+  .ed-grid{grid-template-rows:205px minmax(0,1fr)}
+  .ed-grid aside{grid-template-rows:auto auto minmax(0,1fr);gap:5px}
+  #ed-selection{grid-column:1/-1}
+  #editor #ed-list .ed-product-row input{width:22px;height:22px;flex-basis:22px}
+}
+@media(max-width:480px){#editor #ed-category-delete-form{padding:7px 10px;gap:5px}#editor #ed-category-delete-form label{flex-basis:100%}}

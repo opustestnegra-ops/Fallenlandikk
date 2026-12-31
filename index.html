@@ -149,15 +149,20 @@
       </section>
     </div>
   </dialog>
-  <link rel="stylesheet" href="assets/editor.css?v=4">
+  <link rel="stylesheet" href="assets/editor.css?v=5">
   <dialog id="editor" aria-label="Редактор каталогу">
-    <div class="ed-head"><h2>Товари й сети</h2><button id="ed-new">＋ Товар</button><button id="ed-kit">＋ Сет</button><button type="button" id="ed-new-category" aria-expanded="false" aria-controls="ed-category-form">＋ Категорія</button><button id="ed-close" aria-label="Закрити">×</button></div>
+    <div class="ed-head"><h2>Товари й сети</h2><button id="ed-new">＋ Товар</button><button id="ed-kit">＋ Сет</button><button type="button" id="ed-new-category" aria-expanded="false" aria-controls="ed-category-form">＋ Категорія</button><button type="button" id="ed-delete-category" aria-expanded="false" aria-controls="ed-category-delete-form">− Категорія</button><button id="ed-close" aria-label="Закрити">×</button></div>
     <form id="ed-category-form" hidden>
       <label for="ed-category-name">Назва нової категорії<input id="ed-category-name" name="name" maxlength="48" autocomplete="off" placeholder="Наприклад, Медицина" required></label>
       <button class="button button-red" type="submit">Створити</button><button type="button" id="ed-category-cancel">Скасувати</button>
     </form>
+    <form id="ed-category-delete-form" hidden>
+      <label for="ed-category-delete-name">Видалити створену категорію<select id="ed-category-delete-name" required></select></label>
+      <button class="button button-red" type="submit" disabled>Видалити</button><button type="button" id="ed-category-delete-cancel">Скасувати</button>
+      <small id="ed-category-delete-info" aria-live="polite"></small>
+    </form>
     <div class="ed-grid">
-      <aside><input type="search" id="ed-find" placeholder="Назва, код або ItemID"><select id="ed-filter"><option value="">Усі категорії</option><option value="hidden">Приховані</option></select><small id="ed-count"></small><div id="ed-list"></div></aside>
+      <aside><input type="search" id="ed-find" placeholder="Назва, код або ItemID"><select id="ed-filter"><option value="">Усі категорії</option><option value="hidden">Приховані</option></select><small id="ed-count"></small><div id="ed-selection"><button type="button" id="ed-select-all" title="Вибрати всі товари каталогу, включно з прихованими" disabled>Вибрати всі</button><button type="button" id="ed-clear-selected" disabled>Зняти виділення</button><small id="ed-selected-count" aria-live="polite">Позначено 0</small></div><div id="ed-list"></div></aside>
       <form id="ed-form" hidden>
         <div class="ed-line"><h3 id="ed-title"></h3><button type="button" id="ed-copy">Дублювати</button></div>
         <div class="ed-photo"><div class="visual" id="ed-preview"></div><div><label class="picker">Вибрати фото<input hidden type="file" accept="image/png,image/jpeg,image/webp" id="ed-file"></label><button type="button" id="ed-reset">Скинути фото</button><small>JPG, PNG, WebP · до 12 МБ</small></div></div>
@@ -182,6 +187,6 @@
   </dialog>
   <script src="assets/catalog.js"></script>
   <script src="app.js?v=editor4"></script>
-  <script src="assets/admin.js"></script><script src="assets/editor.js?v=4"></script>
+  <script src="assets/admin.js"></script><script src="assets/editor.js?v=5"></script>
 </body>
 </html>
