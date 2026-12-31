@@ -1,3 +1,4 @@
+import { isAdmin, profile, playerDetails, recordBalance, purchase, StoreError } from './store.mjs';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
@@ -30,11 +31,14 @@ if (isProduction && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.l
 const baseUrl = publicUrl.origin;
 const sessionSecret = process.env.SESSION_SECRET || randomBytes(32).toString('hex');
 const secureCookie = publicUrl.protocol === 'https:';
-const dayzServerIp = process.env.DAYZ_SERVER_IP || '';
+const dayzServerIp = process.env.DAYZ_SERVER_IP?.trim() || '';
+const bridgeKey = process.env.DAYZ_SHOP_KEY?.trim() || '';
+const bridgeReady = /^[a-f0-9]{64}$/.test(bridgeKey);
 const steamEndpoint = 'https://steamcommunity.com/openid/login';
 const openIdNamespace = 'http://specs.openid.net/auth/2.0';
 const accountsFile = join(root, 'data', 'accounts.json');
 const mimeTypes = {
+  '.ttf': 'font/ttf',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -55,16 +59,10 @@ try {
 if (!Array.isArray(accounts.rewards)) accounts.rewards = [];
 if (!Array.isArray(accounts.vehicleOrders)) accounts.vehicleOrders = [];
 if (!Array.isArray(accounts.setSubscriptions)) accounts.setSubscriptions = [];
-const vehicleClasses = {
-  hammer: 'Offroad_02',
-  gunter: 'Hatchback_02',
-  niva: 'OffroadHatchback',
-  sarka: 'Sedan_02',
-  olga: 'CivilianSedan',
-  m3s: 'Truck_01_Covered'
-};
-const rewardClasses = ['WoodAxe'];
-const availableSets = ['rudik'];
+const { vehicles: models, supplies, parts } = globalThis.fallenlandCatalog;
+const vehicleClasses = Object.fromEntries(Object.entries(models).map(([id,[type]])=>[id,type]));
+const rewardClasses = new Set(['WoodAxe', ...Object.values(supplies).flat(),
+  ...Array.from(parts.values(), options=>[...options.values()]).flat()]);
 const SET_TERM_MS = 30 * 24 * 60 * 60 * 1000;
 
 function publicVehicleOrder(order) {
@@ -117,14 +115,37 @@ function sessionUser(request) {
   const session = readSignedPayload(parseCookies(request).fl_session);
   if (!session || !/^\d{17}$/.test(String(session.steamId))) return null;
   const account = accounts.accounts[session.steamId];
-  return account ? { steamId: account.steamId, playerName: account.playerName || '' } : null;
+  return account ? { ...profile(account), isAdmin: isAdmin(account.steamId), canDemoTopup: localDemo(request) } : null;
 }
 
-async function persistAccounts() {
-  await mkdir(dirname(accountsFile), { recursive: true });
-  const temporaryFile = `${accountsFile}.${process.pid}.tmp`;
-  await writeFile(temporaryFile, JSON.stringify(accounts, null, 2), { mode: 0o600 });
-  await rename(temporaryFile, accountsFile);
+function localDemo(request) {
+  return !isProduction && ['localhost','127.0.0.1','[::1]'].includes(publicUrl.hostname) && isLoopbackRequest(request);
+}
+
+// Serialize every write (including game acknowledgements). Readers only see committed data.
+let pendingWrite = Promise.resolve();
+function updateAccounts(change) {
+  const write = pendingWrite.then(async () => {
+    const draft = structuredClone(accounts);
+    const result = change(draft);
+    await mkdir(dirname(accountsFile), { recursive: true });
+    const temporaryFile = accountsFile + '.' + process.pid + '.tmp';
+    await writeFile(temporaryFile, JSON.stringify(draft, null, 2), { mode: 0o600 });
+    await rename(temporaryFile, accountsFile);
+    accounts = draft;
+    return result;
+  });
+  pendingWrite = write.catch(() => {});
+  return write;
+}
+
+async function storeBody(request) {
+  if (request.headers.origin !== baseUrl) throw new StoreError(403, 'Перевір адресу магазину.');
+  try {
+    const body = JSON.parse(await readRequestBody(request));
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch {}
+  throw new StoreError(400, 'Не вдалося прочитати дані запиту.');
 }
 
 function sendJson(response, status, data, extraHeaders = {}) {
@@ -167,14 +188,12 @@ function isLoopbackRequest(request) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress);
 }
 
-function isGameServerRequest(request) {
-  if (isLoopbackRequest(request)) return true;
-  if (!dayzServerIp) return false;
-
-  // Render forwards Cloudflare's client IP separately. Do not trust
-  // X-Forwarded-For here because callers can include their own values.
-  const clientIp = request.headers['cf-connecting-ip'];
-  return typeof clientIp === 'string' && clientIp.trim() === dayzServerIp;
+function isGameServerRequest(request, key) {
+  if (!bridgeReady || !/^[a-f0-9]{64}$/.test(key) || key.length !== 64) return false;
+  if (!timingSafeEqual(Buffer.from(key), Buffer.from(bridgeKey))) return false;
+  if (!dayzServerIp || localDemo(request)) return true;
+  const ip = request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+  return ip?.trim().replace(/^::ffff:/, '') === dayzServerIp;
 }
 
 function sendText(response, status, value) {
@@ -278,10 +297,10 @@ const server = createServer(async (request, response) => {
         return;
       }
       const now = new Date().toISOString();
-      const account = accounts.accounts[steamId] || { steamId, playerName: '', createdAt: now };
-      account.lastLoginAt = now;
-      accounts.accounts[steamId] = account;
-      await persistAccounts();
+      await updateAccounts(db => {
+        const account = db.accounts[steamId] ??= { steamId, playerName: '', createdAt: now };
+        account.lastLoginAt = now;
+      });
       const session = signPayload({ steamId, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 });
       redirect(response, '/?auth=success#home', [cookie('fl_session', session, 7 * 24 * 60 * 60), clearState]);
       return;
@@ -308,9 +327,10 @@ const server = createServer(async (request, response) => {
         sendJson(response, 400, { error: 'Нік має містити від 1 до 32 символів.' });
         return;
       }
-      accounts.accounts[user.steamId].playerName = playerName;
-      accounts.accounts[user.steamId].updatedAt = new Date().toISOString();
-      await persistAccounts();
+      await updateAccounts(db => {
+        db.accounts[user.steamId].playerName = playerName;
+        db.accounts[user.steamId].updatedAt = new Date().toISOString();
+      });
       sendJson(response, 200, { user: sessionUser(request) });
       return;
     }
@@ -322,7 +342,8 @@ const server = createServer(async (request, response) => {
         return;
       }
       const orders = accounts.vehicleOrders.filter(item => item.steamId === user.steamId).map(publicVehicleOrder);
-      sendJson(response, 200, { orders });
+      const pending = accounts.rewards.filter(item => item.steamId === user.steamId && item.status === 'pending').length;
+      sendJson(response, 200, { orders, pending });
       return;
     }
 
@@ -337,47 +358,72 @@ const server = createServer(async (request, response) => {
       return;
     }
 
-    if (request.method === 'POST' && path === '/api/dev/demo-purchase') {
-      if (!isLoopbackRequest(request) || !hasExpectedOrigin(request)) {
-        sendJson(response, 403, { error: 'Замовлення транспорту доступне лише в локальному тесті.' });
-        return;
+    if (path.startsWith('/api/admin/')) {
+      const admin = sessionUser(request);
+      if (!admin?.isAdmin) return sendJson(response, admin ? 403 : 401, { error: 'Доступ лише для адміністраторів.' });
+      if (request.method === 'GET' && path === '/api/admin/users') {
+        return sendJson(response, 200, { users: Object.values(accounts.accounts).map(profile) });
       }
+      const match = path.match(/^\/api\/admin\/users\/(\d{17})(\/balance)?$/);
+      const target = match && accounts.accounts[match[1]];
+      if (!target) return sendJson(response, 404, { error: 'Гравця не знайдено.' });
+      if (!match[2] && request.method === 'GET') {
+        return sendJson(response, 200, playerDetails(accounts, target));
+      }
+      if (match[2] && request.method === 'POST') {
+        const body = await storeBody(request);
+        const updated = await updateAccounts(db => {
+          if (!sessionUser(request)?.isAdmin) throw new StoreError(403, 'Доступ відкликано.');
+          const account = db.accounts[match[1]];
+          recordBalance(account, body, body.balance, { type: 'admin', adminId: admin.steamId });
+          return playerDetails(db, account);
+        });
+        return sendJson(response, 200, updated);
+      }
+      return sendJson(response, 405, { error: 'Метод недоступний.' });
+    }
+
+    if (request.method === 'POST' && (path === '/api/me/purchases' || path === '/api/dev/topup')) {
       const user = sessionUser(request);
-      if (!user) {
-        sendJson(response, 401, { error: 'Спочатку увійди через Steam.' });
-        return;
-      }
-      const body = JSON.parse(await readRequestBody(request));
-      const vehicles = Array.isArray(body.vehicles) ? body.vehicles : [];
-      const sets = Array.isArray(body.sets) ? body.sets : [];
-      if ((!vehicles.length && !sets.length) || vehicles.length + sets.length > 10 || vehicles.some(id => typeof id !== 'string' || !vehicleClasses[id]) || sets.some(id => typeof id !== 'string' || !availableSets.includes(id))) {
-        sendJson(response, 400, { error: 'У списку є транспорт, який ще не налаштований для спавну.' });
-        return;
-      }
-      const now = new Date().toISOString();
-      const nowMs = Date.now();
-      const newOrders = vehicles.map(vehicleId => ({ id: randomBytes(12).toString('hex'), steamId: user.steamId, vehicleId, className: vehicleClasses[vehicleId], status: 'waiting_for_spawn', createdAt: now }));
-      accounts.vehicleOrders.push(...newOrders);
-      for (const setId of sets) {
-        let subscription = accounts.setSubscriptions.find(item => item.steamId === user.steamId && item.setId === setId);
-        if (!subscription) {
-          subscription = { steamId: user.steamId, setId, expiresAt: new Date(nowMs).toISOString(), createdAt: now };
-          accounts.setSubscriptions.push(subscription);
+      if (!user) return sendJson(response, 401, { error: 'Спочатку увійди через Steam.' });
+      const body = await storeBody(request);
+      if (body.steamId !== user.steamId) throw new StoreError(409, 'Акаунт змінився. Онови сторінку.');
+      await updateAccounts(db => {
+        const account = db.accounts[user.steamId];
+        if (path === '/api/dev/topup') {
+          if (!localDemo(request)) throw new StoreError(403, 'Тестове поповнення доступне лише локально.');
+          if (!Number.isSafeInteger(body.amount) || body.amount < 50 || body.amount > 100000)
+            throw new StoreError(400, 'Перевір суму поповнення.');
+          recordBalance(account, body, (account.balance ?? 0) + body.amount, { type: 'demo' });
+          return;
         }
-        const currentExpiry = Math.max(nowMs, Date.parse(subscription.expiresAt) || 0);
-        subscription.expiresAt = new Date(currentExpiry + SET_TERM_MS).toISOString();
-        subscription.updatedAt = now;
-      }
-      await persistAccounts();
-      const orders = accounts.vehicleOrders.filter(item => item.steamId === user.steamId).map(publicVehicleOrder);
-      sendJson(response, 201, { orders });
+        const { vehicles, sets, rewards, purchaseId } = purchase(account, body, bridgeReady);
+        const now = new Date().toISOString();
+        const nowMs = Date.parse(now);
+        const entry = () => ({ id: randomBytes(12).toString('hex'), steamId:user.steamId, purchaseId, createdAt:now });
+        for (const className of rewards) db.rewards.push({ ...entry(), className, status:'pending' });
+        for (const vehicleId of vehicles) db.vehicleOrders.push({
+          ...entry(), vehicleId, className:vehicleClasses[vehicleId], status:'waiting_for_spawn'
+        });
+        for (const setId of sets) {
+          let subscription = db.setSubscriptions.find(item => item.steamId === user.steamId && item.setId === setId);
+          if (!subscription) {
+            subscription = { steamId: user.steamId, setId, purchaseId, expiresAt: now, createdAt: now };
+            db.setSubscriptions.push(subscription);
+          }
+          const currentExpiry = Math.max(nowMs, Date.parse(subscription.expiresAt) || 0);
+          subscription.expiresAt = new Date(currentExpiry + SET_TERM_MS).toISOString();
+          subscription.updatedAt = now;
+        }
+      });
+      sendJson(response, 201, { user: sessionUser(request) });
       return;
     }
 
     const spawnVehicleMatch = path.match(/^\/api\/me\/vehicles\/([a-f0-9]{24})\/spawn$/);
     if (request.method === 'POST' && spawnVehicleMatch) {
-      if (!isLoopbackRequest(request) || !hasExpectedOrigin(request)) {
-        sendJson(response, 403, { error: 'Спавн доступний лише в локальному тесті.' });
+      if (!bridgeReady || request.headers.origin !== baseUrl) {
+        sendJson(response, 403, { error: 'Спавн не налаштовано або запит відхилено.' });
         return;
       }
       const user = sessionUser(request);
@@ -385,22 +431,21 @@ const server = createServer(async (request, response) => {
         sendJson(response, 401, { error: 'Спочатку увійди через Steam.' });
         return;
       }
-      const order = accounts.vehicleOrders.find(item => item.id === spawnVehicleMatch[1] && item.steamId === user.steamId);
-      if (!order) {
-        sendJson(response, 404, { error: 'Замовлення не знайдено.' });
-        return;
-      }
-      if (order.status === 'waiting_for_spawn') {
-        order.status = 'spawn_requested';
-        order.spawnRequestedAt = new Date().toISOString();
-        await persistAccounts();
-      }
-      sendJson(response, 200, { order: publicVehicleOrder(order) });
+      const order = await updateAccounts(db => {
+        const item = db.vehicleOrders.find(item => item.id === spawnVehicleMatch[1] && item.steamId === user.steamId);
+        if (!item) throw new StoreError(404, 'Замовлення не знайдено.');
+        if (item.status === 'waiting_for_spawn') {
+          item.status = 'spawn_requested';
+          item.spawnRequestedAt = new Date().toISOString();
+        }
+        return publicVehicleOrder(item);
+      });
+      sendJson(response, 200, { order });
       return;
     }
 
     if (request.method === 'POST' && path === '/api/dev/test-delivery') {
-      if (!isLoopbackRequest(request) || !hasExpectedOrigin(request)) {
+      if (!localDemo(request) || !hasExpectedOrigin(request) || !bridgeReady) {
         sendJson(response, 403, { error: 'Тестова видача доступна лише на локальному сервері.' });
         return;
       }
@@ -409,73 +454,57 @@ const server = createServer(async (request, response) => {
         sendJson(response, 401, { error: 'Спочатку увійди через Steam.' });
         return;
       }
-      let reward = accounts.rewards.find(item => item.steamId === user.steamId && item.className === 'WoodAxe' && item.status === 'pending');
-      if (!reward) {
-        reward = {
-          id: randomBytes(12).toString('hex'),
-          steamId: user.steamId,
-          className: 'WoodAxe',
-          status: 'pending',
-          createdAt: new Date().toISOString()
-        };
-        accounts.rewards.push(reward);
-        await persistAccounts();
-      }
+      const reward = await updateAccounts(db => {
+        const existing = db.rewards.find(item => item.steamId === user.steamId && item.className === 'WoodAxe' && item.status === 'pending');
+        if (existing) return existing;
+        const reward = { id: randomBytes(12).toString('hex'), steamId: user.steamId,
+          className: 'WoodAxe', status: 'pending', createdAt: new Date().toISOString() };
+        db.rewards.push(reward);
+        return reward;
+      });
       sendJson(response, 202, { reward: { id: reward.id, className: reward.className, status: reward.status } });
       return;
     }
 
-    const pendingMatch = path.match(/^\/api\/game\/pending\/(\d{17})$/);
-    if (request.method === 'GET' && pendingMatch) {
-      if (!isGameServerRequest(request)) {
-        sendText(response, 403, 'SERVER_ONLY\n');
-        return;
+    // Never place the shared key in URLs or logs. Only the server mod calls these routes.
+    if (path.startsWith('/api/game/')) {
+      if (request.method !== 'POST') return sendText(response, 405, 'POST_ONLY\n');
+      const body = await readRequestBody(request, 256);
+      const [key, steamId] = body.trim().split('|');
+      if (!isGameServerRequest(request, key) || !/^\d{17}$/.test(steamId))
+        return sendText(response, 403, 'SERVER_ONLY\n');
+      const mine = item => item.steamId === steamId;
+      if (path === '/api/game/pending') {
+        const pending = accounts.rewards.filter(item => mine(item) && item.status === 'pending' && rewardClasses.has(item.className))
+          .slice(0,20).map(item => item.id+'|ITEM|'+item.className);
+        const vehicle = accounts.vehicleOrders.find(item => mine(item) && item.status === 'spawn_requested');
+        if (vehicle) pending.push(vehicle.id+'|VEHICLE|'+vehicle.className);
+        return sendText(response, 200, (pending.join('\n') || 'NONE')+'\n');
       }
-      const steamId = pendingMatch[1];
-      const pending = accounts.rewards.filter(item => item.steamId === steamId && item.status === 'pending' && rewardClasses.includes(item.className)).map(item => `${item.id}|ITEM|${item.className}`);
-      const vehicles = accounts.vehicleOrders.filter(item => item.steamId === steamId && item.status === 'spawn_requested').map(item => `${item.id}|VEHICLE|${item.className}`);
-      const queue = [...pending, ...vehicles];
-      sendText(response, 200, queue.length ? queue.join('\n') + '\n' : 'NONE\n');
-      return;
-    }
-
-    const activeSetsMatch = path.match(/^\/api\/game\/sets\/(\d{17})$/);
-    if (request.method === 'GET' && activeSetsMatch) {
-      if (!isGameServerRequest(request)) {
-        sendText(response, 403, 'SERVER_ONLY\n');
-        return;
+      if (path === '/api/game/sets') {
+        const active = accounts.setSubscriptions.filter(item => mine(item) && Date.parse(item.expiresAt)>Date.now());
+        return sendText(response, 200, (active.map(item => item.setId+'|'+Date.parse(item.expiresAt)).join('\n') || 'NONE')+'\n');
       }
-      const steamId = activeSetsMatch[1];
-      const activeSets = accounts.setSubscriptions.filter(item => item.steamId === steamId && Date.parse(item.expiresAt) > Date.now());
-      sendText(response, 200, activeSets.length ? activeSets.map(item => `${item.setId}|${Date.parse(item.expiresAt)}`).join('\n') + '\n' : 'NONE\n');
-      return;
-    }
-
-    const claimMatch = path.match(/^\/api\/game\/claim\/([a-f0-9]{24})$/);
-    if (request.method === 'POST' && claimMatch) {
-      if (!isGameServerRequest(request)) {
-        sendText(response, 403, 'SERVER_ONLY\n');
-        return;
-      }
-      const body = JSON.parse(await readRequestBody(request));
-      const reward = accounts.rewards.find(item => item.id === claimMatch[1]);
-      const vehicle = accounts.vehicleOrders.find(item => item.id === claimMatch[1]);
-      const entry = reward || vehicle;
-      if (!entry || entry.steamId !== String(body.steamId) || (reward && !rewardClasses.includes(reward.className)) || (vehicle && vehicle.status !== 'spawn_requested')) {
-        sendText(response, 404, 'NOT_FOUND\n');
-        return;
-      }
-      if (reward && reward.status === 'pending') {
-        reward.status = 'delivered';
-        reward.deliveredAt = new Date().toISOString();
-        await persistAccounts();
-      } else if (vehicle && vehicle.status === 'spawn_requested') {
+      const claim = path.match(/^\/api\/game\/claim\/([a-f0-9]{24})$/);
+      if (!claim) return sendText(response, 404, 'NOT_FOUND\n');
+      const found = await updateAccounts(db => {
+        const matches = item => item.id === claim[1] && mine(item);
+        const reward = db.rewards.find(matches);
+        const vehicle = db.vehicleOrders.find(matches);
+        if (reward && rewardClasses.has(reward.className)) {
+          if (reward.status === 'delivered') return true;
+          if (reward.status !== 'pending') return false;
+          reward.status = 'delivered';
+          reward.deliveredAt = new Date().toISOString();
+          return true;
+        }
+        if (vehicle?.status === 'spawned') return true;
+        if (vehicle?.status !== 'spawn_requested') return false;
         vehicle.status = 'spawned';
         vehicle.spawnedAt = new Date().toISOString();
-        await persistAccounts();
-      }
-      sendText(response, 200, 'OK\n');
-      return;
+        return true;
+      });
+      return sendText(response, found ? 200 : 404, found ? 'OK\n' : 'NOT_FOUND\n');
     }
 
     if (request.method === 'POST' && path === '/auth/logout') {
@@ -494,6 +523,7 @@ const server = createServer(async (request, response) => {
     }
     sendJson(response, 405, { error: 'Method not allowed.' }, { Allow: 'GET, HEAD, PUT, POST' });
   } catch (error) {
+    if (error instanceof StoreError) return sendJson(response, error.status, { error: error.message });
     console.error('Request failed:', error.message);
     if (path.startsWith('/api/')) sendJson(response, 500, { error: 'Сталася помилка сервера.' });
     else if (!response.headersSent) redirect(response, '/?auth=failed#home', [expiredCookie('fl_openid_state')]);
