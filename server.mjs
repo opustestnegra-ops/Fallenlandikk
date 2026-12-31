@@ -1,4 +1,4 @@
-import { inventory, saveProduct, loadout } from './inventory.mjs';
+import { inventory, listCategories, createCategory, saveProduct, loadout } from './inventory.mjs';
 import { randomUUID } from 'node:crypto';
 import { isAdmin, profile, playerDetails, recordBalance, purchase, StoreError } from './store.mjs';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -375,7 +375,7 @@ const server = createServer(async (request, response) => {
 
     if(path==='/api/catalog' && request.method==='GET'){
       const products=inventory(accounts).filter(p=>!p.hidden).map(({editor,items,...p})=>p);
-      return sendJson(response,200,{products,revision:accounts.catalogVersion||0});
+      return sendJson(response,200,{products,categories:listCategories(accounts),revision:accounts.catalogVersion||0});
     }
     if(path.startsWith('/photos/') && request.method==='GET'){
       const file=path.slice(8);
@@ -406,6 +406,16 @@ const server = createServer(async (request, response) => {
         await writeFile(join(root,'data','photos',file),photo,{flag:'wx'});
         return sendJson(response,201,{file});
       }
+      if(path==='/api/admin/categories'){
+        if(request.method!=='POST')return sendText(response,405,'Forbidden');
+        const body=await storeBody(request);
+        const result=await updateAccounts(db=>{
+          if(!sessionUser(request)?.isAdmin)throw new StoreError(403,'Доступ відкликано.');
+          const category=createCategory(db,body);
+          return {category,categories:listCategories(db),revision:db.catalogVersion};
+        });
+        return sendJson(response,201,result);
+      }
       if(path==='/api/admin/catalog'){
         let id;
         if(request.method==='POST'){
@@ -415,7 +425,7 @@ const server = createServer(async (request, response) => {
             return saveProduct(db,body,admin.steamId);
           });
         }else if(request.method!=='GET')return sendText(response,405,'Forbidden');
-        return sendJson(response,200,{id,products:inventory(accounts),revision:accounts.catalogVersion||0});
+        return sendJson(response,200,{id,products:inventory(accounts),categories:listCategories(accounts),revision:accounts.catalogVersion||0});
       }
       if (request.method === 'GET' && path === '/api/admin/users') {
         return sendJson(response, 200, { users: Object.values(accounts.accounts).map(profile) });

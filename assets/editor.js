@@ -12,10 +12,34 @@
    if(!response.ok)throw Error(result.error||'Перевір доступ');
    return result;
  }
- for(const [key,text] of Object.entries(categories)){
-   field('category').add(new Option(text,key));
-   $('#ed-filter').add(new Option(text,key));
+ const categoryForm=$('#ed-category-form'),categoryName=$('#ed-category-name'),categoryToggle=$('#ed-new-category');
+ function refreshOptions(entries){
+   const select=field('category'),filter=$('#ed-filter'),oldSelect=select.value,oldFilter=filter.value;
+   select.replaceChildren();filter.replaceChildren(new Option('Усі категорії',''),new Option('Приховані','hidden'));
+   for(const {id,name} of entries){
+     select.add(new Option(name,id));filter.add(new Option(name,id));
+   }
+   if([...select.options].some(o=>o.value===oldSelect))select.value=oldSelect;
+   if([...filter.options].some(o=>o.value===oldFilter))filter.value=oldFilter;
  }
+ function showCategoryForm(open){
+   categoryForm.hidden=!open;categoryToggle.setAttribute('aria-expanded',String(open));
+   if(open)categoryName.focus();else{categoryForm.reset();categoryToggle.focus()}
+ }
+ categoryToggle.onclick=()=>{if(data&&!busy){status('');showCategoryForm(categoryForm.hidden)}};
+ $('#ed-category-cancel').onclick=()=>{if(!busy){showCategoryForm(false);status('')}};
+ categoryForm.onsubmit=async e=>{
+   e.preventDefault();if(!data||busy)return;
+   const name=categoryName.value.trim();if(!name){status('Введи назву категорії.');categoryName.focus();return}
+   busy=true;categoryForm.inert=true;form.inert=true;status('Створюю категорію…');
+   try{
+     const result=await api('categories',{name,revision:data.revision});
+     data.revision=result.revision;data.categories=result.categories;
+     refreshOptions(result.categories);applyStoreCategories(result.categories);renderProducts();
+     showCategoryForm(false);status('Створено категорію «'+result.category.name+'». Її можна вибрати в товарі.');
+     try{await syncCatalog()}catch{notify('Категорію збережено. Онови вітрину, щоб синхронізувати весь каталог.')} 
+   }catch(err){status(err.message)}finally{busy=false;categoryForm.inert=false;form.inert=false}
+ };
  function render(){
    const term=$('#ed-find').value.trim().toLowerCase(),filter=$('#ed-filter').value;
    list.replaceChildren();
@@ -67,10 +91,12 @@
  }
  $('#manage-products').onclick=async()=>{
    if(!currentUser?.isAdmin)return;
+   categoryForm.reset();categoryForm.hidden=true;categoryToggle.setAttribute('aria-expanded','false');
    dlg.showModal();form.hidden=true;list.replaceChildren();data=null;status('Завантажую каталог…');
    $('#ed-find').value=$('#ed-filter').value='';
    try{
      data=await api('catalog');
+     refreshOptions(data.categories||Object.entries(builtinCategories).map(([id,name])=>({id,name})));
      const ids=new Set(data.products.flatMap(p=>p.items.map(i=>i.itemId)));
      $('#ed-suggest').replaceChildren(...Array.from(ids,id=>new Option(id,id)));
      edit(data.products[0]);
@@ -122,6 +148,7 @@
      if(!$('#ed-items').hidden&&body.items.some(i=>!i.itemId))throw Error('Заповни ItemID або видали порожній рядок.');
      if(photo instanceof Blob)photo=(await api('photo',photo)).file;
      data=await api('catalog',{...body,photo});
+     if(data.categories)refreshOptions(data.categories);
      edit(data.products.find(p=>p.id===data.id));
      status(current.hidden?'Збережено. Товар приховано.':'Збережено й опубліковано');
      await syncCatalog();

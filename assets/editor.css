@@ -1,4 +1,8 @@
 #editor{width:min(1080px,96vw);height:min(850px,94dvh);background:#161617;overflow:hidden}
+#ed-category-form:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:10px 16px;border-bottom:1px solid #55403a;background:#211a18}
+#editor #ed-category-form label{flex:1 1 190px}
+#editor #ed-category-form .button{min-height:36px;padding:8px 14px}
+@media(max-width:480px){#editor #ed-category-form{padding:7px 10px;gap:5px}#editor #ed-category-form label{flex-basis:100%}}
 #editor[open]{display:flex;flex-direction:column}
 #manage-products,#editor button:not(.button),#editor .picker,#set-subscriptions button{padding:9px 13px;border:1px solid #55403a;border-radius:5px;background:#302220;color:#fff4ea;cursor:pointer;font-size:13px;font-weight:600}
 #editor button:hover,#manage-products:hover,#editor .picker:hover{border-color:#e54638}

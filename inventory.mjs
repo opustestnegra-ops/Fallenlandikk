@@ -25,6 +25,24 @@ function number(v,min,max){
   check(Number.isInteger(v)&&v>=min&&v<=max,'Очікується ціле число від '+min+' до '+max);
   return v;
 }
+const builtInCategoryNames = {tools:'Інструменти',sets:'Сети',vehicles:'Транспорт',building:'Будівництво',extras:'Запчастини'};
+const reservedCategoryNames = ['Усі товари','Усі категорії','Обране','Приховані','all','saved','hidden',...Object.keys(builtInCategoryNames)];
+const categoryKey = s => s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('uk');
+export function listCategories(db){
+  return [...Object.entries(builtInCategoryNames).map(([id,name])=>({id,name})), ...(db.customCategories || [])];
+}
+export function createCategory(db,b){
+  if(b.revision!==(db.catalogVersion||0))throw new StoreError(409,'Каталог змінився. Закрий і знову відкрий редактор.');
+  const name=label(b.name,48,true).normalize('NFKC').replace(/\s+/gu,' ').trim();
+  check(name.length>0&&name.length<=48&&!/[<>"\p{C}]/u.test(name),'Введи назву категорії до 48 символів.');
+  const key=categoryKey(name);
+  if(reservedCategoryNames.some(n=>categoryKey(n)===key)||listCategories(db).some(c=>categoryKey(c.name)===key))
+    throw new StoreError(409,'Категорія з такою назвою вже існує або зарезервована.');
+  const category={id:'cat-'+randomUUID(),name};
+  (db.customCategories??=[]).push(category);
+  db.catalogVersion=(db.catalogVersion||0)+1;
+  return category;
+}
 export function saveProduct(db,b,admin){
   if(b.revision!==(db.catalogVersion||0))throw new StoreError(409,'Каталог змінився. Онови сторінку перед редагуванням.');
   const old=inventory(db).find(p=>p.id===b.id);
@@ -33,7 +51,7 @@ export function saveProduct(db,b,admin){
   const locked=old&&['part','vehicle'].includes(old.mode);
   const mode=locked?old.mode:b.mode;
   check(locked||['manual','item','respawn'].includes(mode),'Вибери спосіб видачі.');
-  check(['tools','sets','vehicles','building','extras'].includes(b.category),'Невідома категорія.');
+  check(listCategories(db).some(c=>c.id===b.category),'Невідома категорія.');
   check(mode!=='respawn'||b.category==='sets','Для відродження вибери категорію «Сети».');
   const p={...old,id,code:old?.code||id,name:label(b.name,70,true),price:number(b.price,1,9999999),
     category:locked?old.category:b.category,desc:label(b.desc,750),tag:label(b.tag,28),hidden:b.hidden===true,

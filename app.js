@@ -59,7 +59,24 @@ function photoFile(p){return p.image || dayzProductImages[p.id]?.file || '';}
 function photoAlt(p){return p.alt || dayzProductImages[p.id]?.alt || p.name;}
 
 const artwork = {niva:[0,0],part:[0,512]};
-const categories = {tools:'Інструменти',sets:'Сети',vehicles:'Транспорт',building:'Будівництво',extras:'Запчастини'};
+const builtinCategories = {tools:'Інструменти',sets:'Сети',vehicles:'Транспорт',building:'Будівництво',extras:'Запчастини'};
+let categories={...builtinCategories};
+function applyStoreCategories(entries){
+  if(!Array.isArray(entries))return;
+  categories=Object.fromEntries(entries.map(c=>[c.id,c.name]));
+  const list=$('.category-list'),savedButton=list.querySelector('[data-category="saved"]');
+  list.querySelectorAll('[data-custom-category]').forEach(node=>node.remove());
+  for(const {id,name} of entries){
+    if(Object.hasOwn(builtinCategories,id))continue;
+    const button=document.createElement('button');
+    button.type='button';button.className='category-button';button.dataset.category=id;button.dataset.customCategory='';
+    const picture=document.createElement('span');picture.innerHTML=icon('grid');
+    button.append(picture,document.createTextNode(name));button.onclick=()=>selectCategory(id);
+    list.insertBefore(button,savedButton);
+  }
+  if(category!=='all'&&category!=='saved'&&!Object.hasOwn(categories,category))category='all';
+}
+const categoryHtml=id=>String(categories[id]||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const detail = $('#detail');
 const lookup = id => catalogItems.find(item=>item.id===id);
 
@@ -94,7 +111,7 @@ function renderProductCard(p) {
   return `<article class="card" data-sku="${p.id}">
     <div class="visual">${visual(p)}${p.tag?`<span class="tag">${p.tag}</span>`:''}</div>
     ${favorite(p)}
-    <div class="item-info"><span class="type">${categories[p.category]}${p.id==='part'?'':' · '+receiving(p)}</span>
+    <div class="item-info"><span class="type">${categoryHtml(p.category)}${p.id==='part'?'':' · '+receiving(p)}</span>
       <h3><button data-detail="${p.id}">${p.name}</button></h3>${purchase(p)}
     </div>
   </article>`;
@@ -237,7 +254,7 @@ function showProduct(id) {
   detail.classList.remove('parts-dialog');
   detail.innerHTML=`<button class="icon-button" aria-label="Закрити" data-dismiss>${icon('close')}</button>
     <div class="visual" data-sku="${id}">${visual(p)}</div>
-    <div class="detail-info"><span class="type">${categories[p.category]}</span>
+    <div class="detail-info"><span class="type">${categoryHtml(p.category)}</span>
     <h2 id="detail-title">${p.name}</h2><p>${p.desc}</p><p>${receiving(p)}</p>${!p.crop&&!photoFile(p)?'<small class="art-note">Тематична ілюстрація. Вигляд у грі може відрізнятися.</small>':''}${purchase(p,true)}</div>`;
   detail.showModal();
   detail.scrollTop=0;
@@ -496,6 +513,7 @@ async function syncCatalog(){
   if(!response.ok)throw Error('Не вдалося завантажити каталог');
   const data=await response.json();
   catalogRevision=data.revision;
+  applyStoreCategories(data.categories);
   catalogItems.splice(0,catalogItems.length,...data.products);
   orderableItems.clear();
   for(const p of catalogItems)orderableItems.add(p.id);
