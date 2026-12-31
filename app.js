@@ -64,6 +64,7 @@ const detail = $('#detail');
 const lookup = id => catalogItems.find(item=>item.id===id);
 
 function visual(p) {
+  if(p.photo)return '<img class="item-photo" src="/photos/'+p.photo+'" alt="Фото товару" loading="lazy">';
   if(p.crop) {
     const [x,y,w,h]=p.crop;
     return `<svg class="tool-image" viewBox="0 0 ${w} ${h}" role="img" aria-label="${p.name}"><svg width="${w}" height="${h}" overflow="hidden"><image x="-${x}" y="-${y}" href="assets/repair-inventory.png" width="1170" height="1218"/></svg></svg>`;
@@ -71,6 +72,7 @@ function visual(p) {
   if(photoFile(p)) return `<img class="item-photo ${p.category}" src="assets/${photoFile(p)}" alt="${photoAlt(p)}" loading="lazy">`;
   const illustration = {rudik:'armory',custom:'custom-outfit','gate-kit':'barricade'}[p.id];
   if(illustration) return `<div class="illustration ${illustration}" role="img" aria-label="Тематична ілюстрація" style="background-image:url(assets/${illustration}.png)"></div>`;
+  if(!artwork[p.id])return '<img class="item-photo" src="assets/fallenland-logo.png" alt="FALLENLAND">';
   const [x,y]=artwork[p.id];
   return `<svg class="garage" viewBox="0 0 764 508" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ілюстрація — ${p.name}"><image href="assets/garage.png" x="-${x+2}" y="-${y+2}" width="1536" height="1024"/></svg>`;
 }
@@ -79,11 +81,11 @@ function favorite(p) {
   return `<button class="favorite" data-fav="${p.id}" aria-label="Обране — ${p.name}" aria-pressed="${saved.has(p.id)}">${icon('heart')}</button>`;
 }
 
-function receiving(item){return methods[delivery(item)];}
+function receiving(item){return methods[item.id==='part'?delivery(item):lookup(item.id)?.mode||delivery(item)];}
 function purchase(p,full=false) {
   if(p.id==='part')return `<div class="buy"><strong>${formatUAH(p.price)}</strong>
     <button class="add" data-detail="part" aria-label="Вибрати запчастину">${icon('settings')}<span>Вибрати</span></button></div>`;
-  const unit=p.id==='flagpole-install'?'':p.unit || (p.category==='sets'?'/ 30 днів':'');
+  const unit=p.id==='flagpole-install'?'':p.unit || (p.category==='sets'&&p.mode!=='item'?'/ '+(p.days||30)+' дн.':'');
   return `<div class="buy"><strong>${formatUAH(p.price)} <small>${unit}</small></strong>
     ${p.previewOnly?'<small class="preview">Недоступно</small>':`<button class="add" data-add="${p.id}" aria-label="Додати до кошика — ${p.name}">${icon('cart')}<span>${full?'Додати до кошика':'У кошик'}</span></button>`}</div>`;
 }
@@ -126,7 +128,7 @@ const partGroups = {
   'Двигун та електрика':['Автомобільний акумулятор','Вантажний акумулятор','Радіатор','Свічка запалювання','Свічка розжарювання','Лампочка фари'],
   'Кузов':['Капот','Кришка багажника','Передні ліві двері','Передні праві двері','Задні ліві двері','Задні праві двері','Задні двері']
 };
-const vehicleModels=catalogItems.filter(p=>p.category==='vehicles');
+let vehicleModels=catalogItems.filter(p=>p.category==='vehicles');
 lookup('part').searchTerms=Object.values(partGroups).flat().join(' ')+' запчастини деталь колесо двері акумулятор';
 
 // Keep each model and part combination separate across reloads.
@@ -284,7 +286,7 @@ $$('#copy-ip,[data-copy]').forEach(b=>b.onclick=async()=>{
 });
 
 function orderableCartEntries(){
-  return Object.entries(cart).filter(([id,qty])=>(orderableItems.has(id)||readPart(id))&&Number.isSafeInteger(qty)&&qty>0);
+  return Object.entries(cart).filter(([id,qty])=>(orderableItems.has(id)||(orderableItems.has('part')&&readPart(id)))&&Number.isSafeInteger(qty)&&qty>0);
 }
 function renderCart(){
   const entries=orderableCartEntries();
@@ -443,7 +445,7 @@ $('#checkout').addEventListener('click',()=>{
     if(key==='flagpole-install')return {id:key,quantity,location:$('#flag-location').value.trim()};
     return {id:key,quantity};
   });
-  submitStore('/api/me/purchases',{items,total,playerName},()=>{
+  submitStore('/api/me/purchases',{items,total,playerName,revision:catalogRevision},()=>{
     for(const [key,qty] of entries)if((cart[key]-=qty)<=0)delete cart[key];
     $('#flag-location').value='';
     notify('Замовлення оформлено. '+[...new Set(items.map(receiving))].join(' · '));
@@ -456,7 +458,7 @@ toggleNav.addEventListener('click',()=>setNav(!mainNav.classList.contains('open'
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&mainNav.classList.contains('open')){setNav(false);toggleNav.focus();}});
 document.querySelectorAll('.nav-links a').forEach(link=>link.addEventListener('click',()=>setNav(false)));
 function renderVehicleOrders(){const section=document.querySelector('#account-vehicles');const list=document.querySelector('#vehicle-orders');if(!section||!list)return;section.hidden=!currentUser||vehicleOrders.length===0;list.innerHTML=vehicleOrders.map(order=>{const product=lookup(order.vehicleId);const status=order.status==='waiting_for_spawn'?'Очікує спавну':order.status==='spawn_requested'?'Вийди на відкрите місце в грі':order.status==='spawned'?'Заспавнено':'Статус невідомий';const canSpawn=order.status==='waiting_for_spawn';return `<div class="vehicle-order"><div><strong>${product?.name||order.vehicleId}</strong><small>${status}</small></div><button type="button" data-spawn="${order.id}" ${canSpawn?'':'disabled'}>${canSpawn?'Заспавнити':'✓'}</button></div>`;}).join('');}
-function renderSetSubscriptions(){const section=document.querySelector('#account-sets');const list=document.querySelector('#set-subscriptions');if(!section||!list)return;const now=Date.now();const active=setSubscriptions.filter(item=>Date.parse(item.expiresAt)>now);section.hidden=!currentUser||active.length===0;list.innerHTML=active.map(item=>{const days=Math.ceil((Date.parse(item.expiresAt)-now)/86400000);return `<div class="set-subscription"><strong>${item.setId==='rudik'?'Rudik Set':item.setId}</strong><small>Ще ${days} дн.</small></div>`;}).join('');}
+function renderSetSubscriptions(){const section=document.querySelector('#account-sets');const list=document.querySelector('#set-subscriptions');if(!section||!list)return;const now=Date.now();const active=setSubscriptions.filter(item=>Date.parse(item.expiresAt)>now);section.hidden=!currentUser||active.length===0;list.innerHTML=active.map(item=>{const days=Math.ceil((Date.parse(item.expiresAt)-now)/86400000);return `<div class="set-subscription"><strong>${item.name||item.setId}</strong><small>Ще ${days} дн.</small>${item.active||active.length===1?'<small>Вибрано</small>':'<button data-kit="'+item.setId+'">Вибрати</button>'}</div>`;}).join('');}
 async function loadAccountSets(){if(!currentUser){setSubscriptions=[];renderSetSubscriptions();return;}try{const response=await fetch('/api/me/sets');if(!response.ok)throw new Error('');const data=await response.json();setSubscriptions=data.sets||[];}catch{setSubscriptions=[];}renderSetSubscriptions();}
 async function loadVehicleOrders(){
   const steamId=currentUser?.steamId;
@@ -488,5 +490,24 @@ document.querySelector('#vehicle-orders').addEventListener('click',async event=>
 document.querySelector('#steam-logout').addEventListener('click',async()=>{try{await fetch('/auth/logout',{method:'POST'});}finally{currentUser=null;vehicleOrders=[];setSubscriptions=[];document.querySelector('#account-popover').hidden=true;document.querySelector('#player-name').value='';renderSteamAccount();notify('Ви вийшли з акаунта');}});
 document.querySelector('#checkout').addEventListener('click',event=>{if(!currentUser){event.preventDefault();event.stopImmediatePropagation();if(authUnavailable)notify('Steam тимчасово недоступний');else location.assign('/auth/steam');return;}} ,true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!detail.open){hideOverlay();$('#account-popover').hidden=true;}});
-renderProducts();renderCart();loadSteamAccount();
-
+let catalogRevision=0;
+async function syncCatalog(){
+  const response=await fetch('/api/catalog');
+  if(!response.ok)throw Error('Не вдалося завантажити каталог');
+  const data=await response.json();
+  catalogRevision=data.revision;
+  catalogItems.splice(0,catalogItems.length,...data.products);
+  orderableItems.clear();
+  for(const p of catalogItems)orderableItems.add(p.id);
+  vehicleModels=catalogItems.filter(p=>p.category==='vehicles');
+  $('#request-custom').hidden=!lookup('custom');
+  renderProducts();renderCart();
+}
+$('#set-subscriptions').onclick=async e=>{
+  const id=e.target.dataset.kit;
+  if(!id)return;
+  const r=await fetch('/api/me/sets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  if(r.ok)await loadAccountSets();
+  notify(r.ok?'Сет вибрано для наступного відродження':'Не вдалося вибрати сет');
+};
+syncCatalog().catch(e=>{notify(e.message);renderProducts();renderCart();}).finally(loadSteamAccount);

@@ -1,3 +1,4 @@
+import { units } from './inventory.mjs';
 import './assets/catalog.js';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -66,16 +67,17 @@ export function recordBalance(account, body, after, details) {
   });
 }
 
-export function purchase(account, body, connected) {
+export function purchase(account, body, connected, products) {
   const playerName = clean(body.playerName, 32);
   ensure(Array.isArray(body.items) && body.items.length && body.items.length <= 100, 'Перевір товари в кошику.');
   const vehicles = [];
   const sets = [];
   const rewards = [];
   const items = body.items.map(row => {
-    ensure(row && orderableItems.has(row.id), 'Цей товар недоступний.');
+    const product = products.find(p=>p.id===row?.id&&!p.hidden);
+    ensure(product, 'Цей товар недоступний.');
     const { id, quantity } = row;
-    const { name, price } = catalog.get(id);
+    const { name, price } = product;
     ensure(Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 100, 'Кількість товару має бути від 1 до 100.');
     const item = { id, name, price, quantity };
     if (id === 'part') {
@@ -83,19 +85,20 @@ export function purchase(account, body, connected) {
       item.partName = clean(row.partName, 80);
     }
     if (id === 'flagpole-install' && row.location) item.location = clean(row.location, 160);
-    item.delivery = delivery(item);
+    item.delivery = id==='part'?delivery(item):product.mode;
+    if(product.items.length)item.contents=product.items;
     if (item.delivery === 'vehicle') vehicles.push(...Array(quantity).fill(id));
-    if (item.delivery === 'respawn') sets.push(...Array(quantity).fill(id));
+    if (item.delivery === 'respawn') sets.push(...Array(quantity).fill(product));
     if (item.delivery === 'item') {
-      const units = contents(item);
-      ensure(rewards.length + quantity * units.length <= 200, 'Розділи замовлення на менші частини (до 200 предметів).');
-      for (let i=0; i<quantity; i++) rewards.push(...units);
+      const bundle = id==='part'?contents(item):units(product);
+      ensure(rewards.length + quantity * bundle.length <= 200, 'Розділи замовлення на менші частини (до 200 предметів).');
+      for (let i=0; i<quantity; i++) rewards.push(...bundle);
     }
     return item;
   });
   const count = vehicles.length + sets.length;
   ensure(connected || (!count && !rewards.length), 'Автовидачу ще не налаштовано. Кошти не списано.', 503);
-  ensure(count <= 10, 'В одному замовленні може бути до 10 авто та сетів Rudik разом.');
+  ensure(count <= 10, 'В одному замовленні може бути до 10 авто та сетів разом.');
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   ensure(body.total === total, 'Ціни змінилися. Онови сторінку.', 409);
   ensure(total <= (account.balance ?? 0), 'Недостатньо коштів на балансі.', 409);

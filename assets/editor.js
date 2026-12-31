@@ -1,0 +1,134 @@
+(()=>{
+ const dlg=$('#editor'),form=$('#ed-form'),f=form.elements,rows=$('#ed-rows'),list=$('#ed-list');
+ const status=msg=>$('#ed-status').textContent=msg;
+ let data, current, photo, dirty=false, busy=false;
+ const modes={...methods,part:'За моделлю авто'};
+ const field=name=>f.namedItem(name);
+ const locked=p=>['part','vehicle'].includes(p.mode);
+ const safe=()=>!busy&&(!dirty||confirm('Відкинути незбережені зміни?'));
+ async function api(route,body){
+   const response=await fetch('/api/admin/'+route,body?{method:'POST',headers:{'Content-Type':body instanceof Blob?'image/webp':'application/json'},body:body instanceof Blob?body:JSON.stringify(body)}:{});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Перевір доступ');
+   return result;
+ }
+ for(const [key,text] of Object.entries(categories)){
+   field('category').add(new Option(text,key));
+   $('#ed-filter').add(new Option(text,key));
+ }
+ function render(){
+   const term=$('#ed-find').value.trim().toLowerCase(),filter=$('#ed-filter').value;
+   list.replaceChildren();
+   const filtered=data.products.filter(p=>(!filter||(filter==='hidden'?p.hidden:p.category===filter))&&
+      [p.name,p.code,...p.items.map(r=>r.itemId)].join(' ').toLowerCase().includes(term));
+   $('#ed-count').textContent='Знайдено '+filtered.length+' з '+data.products.length;
+   for(const p of filtered){
+     const b=document.createElement('button');
+     b.setAttribute('aria-pressed',String(current?.id===p.id));
+     b.innerHTML='<div class="visual">'+visual(p)+'</div><div><strong></strong><small></small></div>';
+     b.querySelector('strong').textContent=p.name;
+     b.querySelector('small').textContent=formatUAH(p.price)+' · '+(p.hidden?'Приховано':modes[p.mode]);
+     b.onclick=()=>{if(safe())edit(p)};
+     list.append(b);
+   }
+ }
+ function update(){
+   const mode=field('mode').value;
+   $('#ed-items').hidden=!['respawn','item'].includes(mode);
+   $('#ed-days').hidden=field('category').value!=='sets'||mode==='item';
+   field('days').disabled=$('#ed-days').hidden;
+   rows.classList.toggle('kit',mode==='respawn');
+ }
+ function add(item={}){
+   const row=document.createElement('div');
+   row.innerHTML='<label>ItemID<input list="ed-suggest" placeholder="Напр. Rag" maxlength="96"></label><label>К-сть<input type="number" min="1" max="50"></label><label>Стос<input type="number" min="0" max="10000"></label><label class="equip">Одягти<input type="checkbox"></label><button type="button" aria-label="Видалити рядок">×</button>';
+   const [id,n,q,e]=row.querySelectorAll('input');
+   id.value=item.itemId||'';n.value=item.count??1;q.value=item.amount??0;e.checked=item.equip??(field('mode').value==='respawn');
+   row.querySelector('button').onclick=()=>{row.remove();dirty=true};
+   row.read=()=>({itemId:id.value.trim(),count:n.valueAsNumber,amount:q.valueAsNumber,equip:e.checked});
+   rows.append(row);
+ }
+ function edit(p){
+   current=p;photo=p.photo||null;
+   form.hidden=false;form.reset();status('');
+   $('#ed-title').textContent=p.id?'Редагування':'Нова позиція';
+   $('#ed-copy').hidden=!p.id;
+   $('#ed-preview').innerHTML=visual(p);
+   field('title').value=p.name;field('price').value=p.price||'';
+   for(const key of ['category','desc','tag','days'])field(key).value=p[key]??'';
+   field('unlisted').checked=!!p.hidden;
+   field('mode').replaceChildren();
+   for(const key of locked(p)?[p.mode]:['manual','item','respawn'])field('mode').add(new Option(modes[key],key));
+   field('mode').value=p.mode;
+   field('category').disabled=field('mode').disabled=locked(p);
+   rows.replaceChildren();p.items.forEach(add);
+   $('#ed-meta').textContent=p.editor?'Змінив '+p.editor+' · '+new Date(p.updatedAt).toLocaleString('uk-UA'):p.code||'';
+   update();render();form.scrollTop=0;dirty=false;
+ }
+ $('#manage-products').onclick=async()=>{
+   if(!currentUser?.isAdmin)return;
+   dlg.showModal();form.hidden=true;list.replaceChildren();data=null;status('Завантажую каталог…');
+   $('#ed-find').value=$('#ed-filter').value='';
+   try{
+     data=await api('catalog');
+     const ids=new Set(data.products.flatMap(p=>p.items.map(i=>i.itemId)));
+     $('#ed-suggest').replaceChildren(...Array.from(ids,id=>new Option(id,id)));
+     edit(data.products[0]);
+   }catch(e){status(e.message)}
+ };
+ $('#ed-find').oninput=$('#ed-filter').onchange=()=>{if(data)render()};
+ form.oninput=()=>dirty=true;
+ field('mode').onchange=()=>{if(field('mode').value==='respawn')field('category').value='sets';update()};
+ field('category').onchange=()=>{if(field('category').value!=='sets'&&field('mode').value==='respawn')field('mode').value='item';update()};
+ $('#ed-add').onclick=()=>{add();rows.lastChild.querySelector('input').focus();dirty=true};
+ $('#ed-import').onclick=()=>{
+   const entries=$('#ed-paste').value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.match(/^(?:(\d+)\s*[xх×]\s*)?([a-z0-9_]+)(?::(\d+))?$/i));
+   if(entries.some(m=>!m)||entries.length+rows.children.length>50)return status('Перевір список. Формат — 2x Rag, DonerKnife. До 50 рядків.');
+   entries.forEach(m=>add({itemId:m[2],count:Number(m[1]||1),amount:Number(m[3]||0)}));
+   $('#ed-paste').value='';dirty=true;status('Додано рядків — '+entries.length);
+ };
+ for(const kit of [false,true])$(kit?'#ed-kit':'#ed-new').onclick=()=>{
+   if(!data||!safe())return;
+   edit({name:'',category:kit?'sets':'tools',days:30,mode:kit?'respawn':'item',items:[]});
+   field('title').focus();
+ };
+ $('#ed-copy').onclick=()=>{
+   if(!safe())return;
+   edit({...current,id:undefined,code:'',editor:null,name:current.name+' (копія)',mode:locked(current)?'manual':current.mode,hidden:true});
+   dirty=true;status('Копія прихована. Перевір фото й спосіб видачі перед публікацією.');
+ };
+ $('#ed-reset').onclick=()=>{photo=null;$('#ed-file').value='';$('#ed-preview').innerHTML=visual({...current,photo:null});dirty=true};
+ $('#ed-file').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   busy=true;form.inert=true;
+   try{
+     if(file.size>12582912||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Вибери JPG, PNG або WebP до 12 МБ.');
+     const img=await createImageBitmap(file);
+     const scale=Math.min(1,1400/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
+     canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close();
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.88));
+     if(!blob)throw Error('Не вдалося підготувати фото');
+     photo=blob;$('#ed-preview').replaceChildren(canvas);status('Фото готове. Збережи товар.');dirty=true;
+   }catch(err){status(err.message)}finally{busy=false;form.inert=false}
+ };
+ form.onsubmit=async e=>{
+   e.preventDefault();if(busy)return;
+   busy=true;form.inert=true;status('Зберігаю…');
+   try{
+     const body={revision:data.revision,id:current.id,name:field('title').value.trim(),price:field('price').valueAsNumber,
+       days:field('days').disabled?30:field('days').valueAsNumber,hidden:field('unlisted').checked,items:[...rows.children].map(r=>r.read())};
+     for(const key of ['mode','category','tag','desc'])body[key]=field(key).value;
+     if(!$('#ed-items').hidden&&body.items.some(i=>!i.itemId))throw Error('Заповни ItemID або видали порожній рядок.');
+     if(photo instanceof Blob)photo=(await api('photo',photo)).file;
+     data=await api('catalog',{...body,photo});
+     edit(data.products.find(p=>p.id===data.id));
+     status(current.hidden?'Збережено. Товар приховано.':'Збережено й опубліковано');
+     await syncCatalog();
+   }catch(err){status(err.message)}finally{busy=false;form.inert=false}
+ };
+ $('#ed-close').onclick=()=>{if(safe())dlg.close()};
+ dlg.oncancel=e=>{if(!safe())e.preventDefault()};
+ dlg.onclose=()=>{dirty=false;data=null;list.replaceChildren();form.reset()};
+ $('#admin-panel').addEventListener('close',()=>dlg.close());
+})();
